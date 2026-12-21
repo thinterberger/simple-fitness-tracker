@@ -1,0 +1,68 @@
+# Builds a signed Android APK (a Trusted Web Activity wrapping the GitHub Pages app)
+# and attaches it to a GitHub Release, which is what Obtainium installs from.
+# Push a tag like v1.0.0 to release. Manual runs only build and upload an artifact.
+name: Android APK
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Install Bubblewrap and Android build tools
+        run: |
+          npm install -g @bubblewrap/cli@1.28.1
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --install "build-tools;36.1.0" > /dev/null
+          # Bubblewrap expects the SDK to contain tools/ or bin/.
+          [ -e "$ANDROID_HOME/tools" ] || [ -e "$ANDROID_HOME/bin" ] || sudo ln -s "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
+          mkdir -p ~/.bubblewrap
+          jq -n --arg jdk "$JAVA_HOME" --arg sdk "$ANDROID_HOME" '{jdkPath: $jdk, androidSdkPath: $sdk}' > ~/.bubblewrap/config.json
+
+      - name: Set version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then NAME="${GITHUB_REF_NAME#v}"; else NAME="0.0.0-dev.$GITHUB_RUN_NUMBER"; fi
+          # versionCode must grow with every build so Android accepts the update.
+          jq --arg n "$NAME" --argjson c "$GITHUB_RUN_NUMBER" \
+            '.appVersionName = $n | .appVersion = $n | .appVersionCode = $c' twa-manifest.json > t.json
+          mv t.json twa-manifest.json
+          echo "VERSION=$NAME" >> "$GITHUB_ENV"
+
+      - name: Build signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android.keystore
+          bubblewrap update --skipVersionUpgrade
+          bubblewrap build
+          mv app-release-signed.apk "simple-fitness-tracker-$VERSION.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: simple-fitness-tracker-*.apk
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" simple-fitness-tracker-*.apk --title "$GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,12 @@
+{
+  "name": "simple-fitness-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "python3 -m http.server 8000",
+    "test": "node test/e2e.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}
