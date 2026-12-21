@@ -43,7 +43,8 @@ The APK is a thin wrapper (a [Trusted Web Activity](https://developer.chrome.com
 Tooling runs on [Bun](https://bun.sh); Node is not needed. The app itself has no build step.
 
 ```sh
-bun install
+bun install         # also enables the pre-push hook (.githooks/pre-push)
+bun run check       # everything below except serve/format: lint, format check, types, e2e
 bun run serve       # python3 -m http.server 8000 → http://localhost:8000
 bun run lint        # Biome: lint + format check
 bun run format      # Biome: apply formatting and safe fixes
@@ -53,6 +54,8 @@ bun run test        # end-to-end test in headless Firefox (set FIREFOX=/path if 
 
 Use `bun run test`, not `bun test`: the latter starts Bun's built-in test runner instead of this script.
 
+Every `git push` runs `bun run check` first and is cancelled if anything fails. It checks the working tree, so uncommitted changes count too. Skip it once with `git push --no-verify`.
+
 | File                                      | Purpose                                                                 |
 | ----------------------------------------- | ----------------------------------------------------------------------- |
 | `index.html`, `app.css`, `app.js`         | The whole app                                                           |
@@ -61,6 +64,7 @@ Use `bun run test`, not `bun test`: the latter starts Bun's built-in test runner
 | `twa-manifest.json`                       | Android wrapper config (Bubblewrap)                                     |
 | `test/e2e.mjs`                            | End-to-end test                                                         |
 | `jsconfig*.json`, `test/jsconfig.json`    | Type-check settings for the page, the service worker and the test       |
+| `.githooks/pre-push`                      | Runs `bun run check` before every push                                  |
 | `biome.json`                              | Lint and format settings                                                |
 | `package.json`, `bun.lock`, `bunfig.toml` | Dev tools only (Bun runs `tsc` and `biome` instead of Node)             |
 | `.github/workflows/ci.yml`                | Lint, type check and end-to-end tests on every push and pull request    |

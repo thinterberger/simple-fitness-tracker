@@ -3,11 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "serve": "python3 -m http.server 8000",
     "lint": "biome check",
     "format": "biome check --write",
     "typecheck": "tsc -p jsconfig.json && tsc -p jsconfig.sw.json && tsc -p test/jsconfig.json",
-    "test": "bun test/e2e.mjs"
+    "test": "bun test/e2e.mjs",
+    "check": "bun run lint && bun run typecheck && bun run test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
