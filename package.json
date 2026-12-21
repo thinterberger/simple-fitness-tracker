@@ -4,12 +4,16 @@
   "type": "module",
   "scripts": {
     "serve": "python3 -m http.server 8000",
-    "test": "node test/e2e.mjs",
-    "typecheck": "tsc -p jsconfig.json && tsc -p jsconfig.sw.json && tsc -p test/jsconfig.json"
+    "lint": "biome check",
+    "format": "biome check --write",
+    "typecheck": "tsc -p jsconfig.json && tsc -p jsconfig.sw.json && tsc -p test/jsconfig.json",
+    "test": "bun test/e2e.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.12",
     "puppeteer-core": "^26.3.0",
     "typescript": "^7.1.2"
-  }
+  },
+  "packageManager": "bun@1.4.5"
 }

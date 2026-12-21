@@ -5,7 +5,7 @@ name: Android APK
 
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -20,15 +20,14 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - uses: actions/setup-node@v7
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: '24'
+          bun-version-file: package.json
 
-      - name: Install Bubblewrap and Android build tools
+      - name: Install Android build tools
         run: |
-          npm install -g @bubblewrap/cli@1.28.1
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --install "build-tools;36.1.0" > /dev/null
           # Bubblewrap expects the SDK to contain tools/ or bin/.
@@ -52,8 +51,8 @@ jobs:
           BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > android.keystore
-          bubblewrap update --skipVersionUpgrade
-          bubblewrap build
+          bunx --bun @bubblewrap/cli@1.28.1 update --skipVersionUpgrade
+          bunx --bun @bubblewrap/cli@1.28.1 build
           mv app-release-signed.apk "simple-fitness-tracker-$VERSION.apk"
 
       - uses: actions/upload-artifact@v7

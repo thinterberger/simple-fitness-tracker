@@ -12,6 +12,7 @@ Every change should keep the project small and easy to understand:
 
 - Plain HTML, CSS and JavaScript. No framework, no build step, no runtime dependencies.
 - Types are JSDoc comments checked by TypeScript, so the code that runs is the code you write.
+- One tool for linting and formatting (Biome), one runtime for tooling (Bun).
 - No server, no accounts, no tracking. Data stays on the device.
 - Add a feature only if tracking workouts really needs it. When in doubt, leave it out.
 - Prefer deleting code over adding options.
@@ -33,30 +34,38 @@ Every change should keep the project small and easy to understand:
 
 The APK is a thin wrapper (a [Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity)) around the web app. It needs Chrome (or another browser that supports TWAs) and internet on the first launch. After that it works offline. App updates come from the web app itself; a new APK is only needed if the wrapper changes.
 
-**iPhone:** open the web app in Safari, then Share → *Add to Home Screen*.
+**iPhone:** open the web app in Safari, then Share → _Add to Home Screen_.
 
 > iOS may delete a web app's storage if it isn't opened for several weeks. Back up regularly: the app shows a reminder after 7 days without a backup.
 
 ## Development
 
+Tooling runs on [Bun](https://bun.sh); Node is not needed. The app itself has no build step.
+
 ```sh
-npm run serve                # python3 -m http.server 8000 → http://localhost:8000
-npm install
-npm run typecheck            # TypeScript checks the plain JS via JSDoc comments (nothing is compiled)
-npm test                     # end-to-end test in headless Firefox (set FIREFOX=/path if it isn't /usr/bin/firefox)
+bun install
+bun run serve       # python3 -m http.server 8000 → http://localhost:8000
+bun run lint        # Biome: lint + format check
+bun run format      # Biome: apply formatting and safe fixes
+bun run typecheck   # TypeScript checks the plain JS via JSDoc comments (nothing is compiled)
+bun run test        # end-to-end test in headless Firefox (set FIREFOX=/path if it isn't /usr/bin/firefox)
 ```
 
-| File | Purpose |
-|---|---|
-| `index.html`, `app.css`, `app.js` | The whole app |
-| `sw.js` | Offline cache. Bump `CACHE` if you add or rename files |
-| `manifest.webmanifest`, `icon*` | Install metadata and icons |
-| `twa-manifest.json` | Android wrapper config (Bubblewrap) |
-| `test/e2e.mjs` | End-to-end test |
-| `jsconfig*.json`, `test/jsconfig.json` | Type-check settings for the page, the service worker and the test |
-| `.github/workflows/ci.yml` | Type check + end-to-end tests on every push and pull request |
-| `.github/workflows/pages.yml` | Deploys the app to GitHub Pages on every push to `main` |
-| `.github/workflows/android.yml` | Builds the signed APK and publishes a GitHub Release for every `v*` tag |
+Use `bun run test`, not `bun test`: the latter starts Bun's built-in test runner instead of this script.
+
+| File                                      | Purpose                                                                 |
+| ----------------------------------------- | ----------------------------------------------------------------------- |
+| `index.html`, `app.css`, `app.js`         | The whole app                                                           |
+| `sw.js`                                   | Offline cache. Bump `CACHE` if you add or rename files                  |
+| `manifest.webmanifest`, `icon*`           | Install metadata and icons                                              |
+| `twa-manifest.json`                       | Android wrapper config (Bubblewrap)                                     |
+| `test/e2e.mjs`                            | End-to-end test                                                         |
+| `jsconfig*.json`, `test/jsconfig.json`    | Type-check settings for the page, the service worker and the test       |
+| `biome.json`                              | Lint and format settings                                                |
+| `package.json`, `bun.lock`, `bunfig.toml` | Dev tools only (Bun runs `tsc` and `biome` instead of Node)             |
+| `.github/workflows/ci.yml`                | Lint, type check and end-to-end tests on every push and pull request    |
+| `.github/workflows/pages.yml`             | Deploys the app to GitHub Pages on every push to `main`                 |
+| `.github/workflows/android.yml`           | Builds the signed APK and publishes a GitHub Release for every `v*` tag |
 
 ### Releasing the Android app
 

@@ -31,13 +31,17 @@ const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '
 const esc = s => String(s).replace(/[&<>"']/g, c => ENTITIES[c]);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 /** Local calendar day as 'YYYY-MM-DD'. @param {Date | number | string} when */
-const isoDay = when => { const d = new Date(when); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const isoDay = when => {
+  const d = new Date(when);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+};
 const today = () => isoDay(new Date());
 /** @param {number | string} n */
 const fmtNum = n => (+n).toLocaleString('en', { maximumFractionDigits: 2 });
 /** @param {string} iso */
 const fmtDate = iso => {
-  const d = new Date(iso + 'T00:00');
+  const d = new Date(`${iso}T00:00`);
   /** @type {Intl.DateTimeFormatOptions} */
   const opts = { day: 'numeric', month: 'short' };
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = '2-digit';
@@ -45,7 +49,10 @@ const fmtDate = iso => {
 };
 // Whole calendar days, so a backup at 23:00 reads "yesterday" the next morning.
 /** @param {string} iso */
-const ago = iso => { const d = Math.round((Date.parse(today()) - Date.parse(isoDay(iso))) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+const ago = iso => {
+  const d = Math.round((Date.parse(today()) - Date.parse(isoDay(iso))) / 864e5);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+};
 /** @param {number} n @param {string} word */
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** @param {string} s */
@@ -54,7 +61,10 @@ const normName = s => s.trim().replace(/\s+/g, ' ');
 const sameName = (a, b) => normName(a).toLowerCase() === normName(b).toLowerCase();
 // Accepts "62.5" and "62,5" (comma keyboards). Returns NaN for anything else.
 /** @param {unknown} v */
-const parseNum = v => { const t = String(v).trim().replace(',', '.'); return /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? +t : NaN; };
+const parseNum = v => {
+  const t = String(v).trim().replace(',', '.');
+  return /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? +t : NaN;
+};
 
 /* ---------- Storage ---------- */
 /** @returns {Db} */
@@ -62,8 +72,11 @@ const empty = () => ({ version: 1, exercises: [], sets: [], lastBackup: null });
 // Ids end up in HTML attributes and URLs, so only this charset is allowed.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** @param {unknown} v @returns {v is string} */
-const validDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
-  && !isNaN(Date.parse(v + 'T00:00Z')) && new Date(v + 'T00:00Z').toISOString().slice(0, 10) === v;
+const validDate = v =>
+  typeof v === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  !Number.isNaN(Date.parse(`${v}T00:00Z`)) &&
+  new Date(`${v}T00:00Z`).toISOString().slice(0, 10) === v;
 
 // Validates and normalises data from storage or a backup file.
 // Returns { data, skipped } (skipped = entries that were dropped), or null if it isn't our data.
@@ -78,7 +91,10 @@ function clean(d) {
   for (const e of d.exercises) {
     const key = typeof e?.id === 'string' || typeof e?.id === 'number' ? String(e.id) : null;
     const name = typeof e?.name === 'string' ? normName(e.name) : '';
-    if (key === null || !name || idMap.has(key)) { skipped++; continue; }
+    if (key === null || !name || idMap.has(key)) {
+      skipped++;
+      continue;
+    }
     const same = exercises.find(x => sameName(x.name, name)); // same name twice: merge
     const id = same ? same.id : SAFE_ID.test(key) ? key : uid();
     idMap.set(key, id);
@@ -90,11 +106,27 @@ function clean(d) {
   const sets = [];
   for (const s of d.sets) {
     const exId = s && idMap.get(String(s.exId));
-    if (!exId || !validDate(s.date) || !Number.isInteger(s.reps) || s.reps <= 0
-      || !Number.isFinite(s.weight) || s.weight < 0) { skipped++; continue; }
+    if (
+      !exId ||
+      !validDate(s.date) ||
+      !Number.isInteger(s.reps) ||
+      s.reps <= 0 ||
+      !Number.isFinite(s.weight) ||
+      s.weight < 0
+    ) {
+      skipped++;
+      continue;
+    }
     const id = typeof s.id === 'string' && SAFE_ID.test(s.id) && !setIds.has(s.id) ? s.id : uid();
     setIds.add(id);
-    sets.push({ id, exId, date: s.date, reps: s.reps, weight: s.weight, ts: Number.isFinite(s.ts) ? s.ts : Date.parse(s.date) });
+    sets.push({
+      id,
+      exId,
+      date: s.date,
+      reps: s.reps,
+      weight: s.weight,
+      ts: Number.isFinite(s.ts) ? s.ts : Date.parse(s.date),
+    });
   }
   /** @type {Db} */
   const data = { version: 1, exercises, sets, lastBackup: typeof d.lastBackup === 'string' ? d.lastBackup : null };
@@ -105,16 +137,26 @@ function clean(d) {
 function load() {
   const raw = localStorage.getItem(KEY);
   if (raw) {
-    try { const r = clean(JSON.parse(raw)); if (r) return r.data; } catch {}
+    try {
+      const r = clean(JSON.parse(raw));
+      if (r) return r.data;
+    } catch {}
     // Never silently overwrite unreadable data: park a copy before starting fresh.
-    try { localStorage.setItem(KEY + '.unreadable-' + Date.now(), raw); } catch {}
+    try {
+      localStorage.setItem(`${KEY}.unreadable-${Date.now()}`, raw);
+    } catch {}
   }
   return empty();
 }
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
-  catch { toast('Could not save. Storage full?'); return false; }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    return true;
+  } catch {
+    toast('Could not save. Storage full?');
+    return false;
+  }
 }
 
 let db = load();
@@ -135,27 +177,37 @@ const setsOf = id => db.sets.filter(s => s.exId === id);
 function byDay(sets) {
   /** @type {Record<string, LoggedSet[]>} */
   const m = {};
-  [...sets].sort((a, b) => a.ts - b.ts).forEach(s => (m[s.date] ||= []).push(s));
-  return Object.keys(m).sort().map(date => ({ date, sets: m[date] }));
+  for (const s of [...sets].sort((a, b) => a.ts - b.ts)) {
+    m[s.date] ??= [];
+    m[s.date].push(s);
+  }
+  return Object.keys(m)
+    .sort()
+    .map(date => ({ date, sets: m[date] }));
 }
 // An exercise is bodyweight when nothing has ever been logged with weight; then we chart reps.
 /** @param {LoggedSet[]} sets */
 const isBodyweight = sets => sets.length > 0 && sets.every(s => s.weight === 0);
 /** @type {Metric[]} */
 const WEIGHTED = [
-  { k: 'top',  label: 'Top set',  unit: 'kg', fn: ss => Math.max(...ss.map(s => s.weight)) },
-  { k: 'vol',  label: 'Volume',   unit: 'kg', fn: ss => ss.reduce((a, s) => a + s.reps * s.weight, 0) },
-  { k: 'e1rm', label: 'Est. 1RM', unit: 'kg', fn: ss => Math.max(...ss.map(s => s.reps === 1 ? s.weight : s.weight * (1 + s.reps / 30))) },
+  { k: 'top', label: 'Top set', unit: 'kg', fn: ss => Math.max(...ss.map(s => s.weight)) },
+  { k: 'vol', label: 'Volume', unit: 'kg', fn: ss => ss.reduce((a, s) => a + s.reps * s.weight, 0) },
+  {
+    k: 'e1rm',
+    label: 'Est. 1RM',
+    unit: 'kg',
+    fn: ss => Math.max(...ss.map(s => (s.reps === 1 ? s.weight : s.weight * (1 + s.reps / 30)))),
+  },
 ];
 /** @type {Metric[]} */
 const BODYWEIGHT = [
-  { k: 'top', label: 'Best set',   unit: 'reps', fn: ss => Math.max(...ss.map(s => s.reps)) },
+  { k: 'top', label: 'Best set', unit: 'reps', fn: ss => Math.max(...ss.map(s => s.reps)) },
   { k: 'vol', label: 'Total reps', unit: 'reps', fn: ss => ss.reduce((a, s) => a + s.reps, 0) },
 ];
 /** @param {LoggedSet[]} sets */
-const metricsFor = sets => isBodyweight(sets) ? BODYWEIGHT : WEIGHTED;
+const metricsFor = sets => (isBodyweight(sets) ? BODYWEIGHT : WEIGHTED);
 /** @param {LoggedSet} s */
-const fmtSet = s => s.weight > 0 ? `${s.reps} × ${fmtNum(s.weight)} kg` : `${s.reps} reps | bodyweight`;
+const fmtSet = s => (s.weight > 0 ? `${s.reps} × ${fmtNum(s.weight)} kg` : `${s.reps} reps | bodyweight`);
 /** @param {LoggedSet} s */
 const fmtSetShort = s => `${s.reps}×${s.weight > 0 ? fmtNum(s.weight) : 'BW'}`;
 
@@ -164,8 +216,10 @@ let toastTimer;
 /** @param {string} msg */
 function toast(msg) {
   const t = $('toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
 }
 
 /* ---------- UI state + routing ---------- */
@@ -181,21 +235,30 @@ function route() {
 function rerender() {
   const st = app.querySelector('main')?.scrollTop || 0;
   route();
-  const m = app.querySelector('main'); if (m) m.scrollTop = st;
+  const m = app.querySelector('main');
+  if (m) m.scrollTop = st;
 }
 // Opening a screen starts a fresh log form (today's date, prefilled from the last set).
-addEventListener('hashchange', () => { ui.form = {}; route(); });
+addEventListener('hashchange', () => {
+  ui.form = {};
+  route();
+});
 // Coming back to the app on a new day: log on the new date.
 let renderedDay = today();
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && renderedDay !== today()) { renderedDay = today(); ui.form = {}; rerender(); }
+  if (document.visibilityState === 'visible' && renderedDay !== today()) {
+    renderedDay = today();
+    ui.form = {};
+    rerender();
+  }
 });
 
 /* ---------- Screen: exercise list ---------- */
 function backupBanner() {
   const stale = !db.lastBackup || Date.now() - Date.parse(db.lastBackup) > 7 * 864e5;
   return db.sets.length && stale
-    ? `<a class="banner" href="#/data">⚠ Last backup: ${db.lastBackup ? ago(db.lastBackup) : 'never'}. Tap to back up</a>` : '';
+    ? `<a class="banner" href="#/data">⚠ Last backup: ${db.lastBackup ? ago(db.lastBackup) : 'never'}. Tap to back up</a>`
+    : '';
 }
 // Settings gear (Lucide "settings", ISC license), drawn in the accent colour.
 const GEAR = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -219,7 +282,8 @@ function renderList() {
   updateList();
 }
 function updateList() {
-  const q = normName(ui.q), ql = q.toLowerCase();
+  const q = normName(ui.q),
+    ql = q.toLowerCase();
   const list = db.exercises.filter(e => e.name.toLowerCase().includes(ql)).sort((a, b) => a.name.localeCompare(b.name));
   const exact = db.exercises.some(e => sameName(e.name, q));
   const none = !db.exercises.length
@@ -231,7 +295,8 @@ function updateList() {
 }
 /** @param {Exercise} e */
 function rowHtml(e) {
-  const sets = setsOf(e.id), last = byDay(sets).at(-1);
+  const sets = setsOf(e.id),
+    last = byDay(sets).at(-1);
   let meta = 'No sets yet';
   if (last) {
     const top = isBodyweight(sets)
@@ -250,10 +315,14 @@ function addExercise() {
   if (!name || db.exercises.some(e => sameName(e.name, name))) return;
   const id = uid();
   db.exercises.push({ id, name });
-  if (!save()) { db.exercises.pop(); return; }
-  ui.q = ''; ui.edit = false;
+  if (!save()) {
+    db.exercises.pop();
+    return;
+  }
+  ui.q = '';
+  ui.edit = false;
   toast('Exercise added');
-  location.hash = '#/ex/' + id;
+  location.hash = `#/ex/${id}`;
 }
 
 /* ---------- Screen: exercise detail ---------- */
@@ -275,7 +344,8 @@ function renderEx(ex) {
   const id = ex.id;
   ui.cur = id;
   const sets = setsOf(id);
-  const f = ui.form[id] ||= defaultForm(sets);
+  ui.form[id] ??= defaultForm(sets);
+  const f = ui.form[id];
   const days = byDay(sets);
   const onDate = sets.filter(s => s.date === f.date).sort((a, b) => a.ts - b.ts);
   const metrics = metricsFor(sets);
@@ -287,8 +357,16 @@ function renderEx(ex) {
     </header>
     <main>
       <section class="card">
-        ${days.length ? `<div class="seg">${metrics.map(m =>
-          `<button data-a="metric" data-m="${m.k}" class="${metric === m ? 'on' : ''}">${m.label}</button>`).join('')}</div>` : ''}
+        ${
+          days.length
+            ? `<div class="seg">${metrics
+                .map(
+                  m =>
+                    `<button data-a="metric" data-m="${m.k}" class="${metric === m ? 'on' : ''}">${m.label}</button>`,
+                )
+                .join('')}</div>`
+            : ''
+        }
         ${chartHtml(days, metric)}
       </section>
       <form class="card" data-form="log">
@@ -299,17 +377,32 @@ function renderEx(ex) {
         </div>
         <button class="btn primary big" type="submit">Add set</button>
         <p class="muted small" style="margin:0 0 4px">Weight 0 = bodyweight.</p>
-        ${onDate.length
-          ? `<ol class="sets">${onDate.map((s, i) => `<li><span>Set ${i + 1}</span><b>${fmtSet(s)}</b>
-              <button type="button" class="x" data-a="delSet" data-id="${esc(s.id)}" aria-label="Remove set ${i + 1}">✕</button></li>`).join('')}</ol>`
-          : `<p class="muted small" style="margin:8px 0 0">No sets logged ${f.date === today() ? 'today' : 'on ' + fmtDate(f.date)} yet.</p>`}
+        ${
+          onDate.length
+            ? `<ol class="sets">${onDate
+                .map(
+                  (s, i) => `<li><span>Set ${i + 1}</span><b>${fmtSet(s)}</b>
+              <button type="button" class="x" data-a="delSet" data-id="${esc(s.id)}" aria-label="Remove set ${i + 1}">✕</button></li>`,
+                )
+                .join('')}</ol>`
+            : `<p class="muted small" style="margin:8px 0 0">No sets logged ${f.date === today() ? 'today' : `on ${fmtDate(f.date)}`} yet.</p>`
+        }
       </form>
       <section class="card">
         <h2>History</h2>
-        ${days.length ? `<ul class="history">${[...days].reverse().map(d => `
+        ${
+          days.length
+            ? `<ul class="history">${[...days]
+                .reverse()
+                .map(
+                  d => `
           <li data-a="pickDate" data-date="${d.date}" tabindex="0" role="button" class="${d.date === f.date ? 'sel' : ''}">
             <span class="d">${fmtDate(d.date)}</span><span>${d.sets.map(fmtSetShort).join(' | ')}</span>
-          </li>`).join('')}</ul>` : '<p class="muted small">Nothing logged yet.</p>'}
+          </li>`,
+                )
+                .join('')}</ul>`
+            : '<p class="muted small">Nothing logged yet.</p>'
+        }
       </section>
     </main>`;
 }
@@ -318,16 +411,30 @@ function chartHtml(days, m) {
   if (!days.length) return '<p class="muted chart-empty">Log a few sets to see your progress.</p>';
   const u = m.unit;
   const pts = days.map(d => ({ date: d.date, v: Math.round(m.fn(d.sets) * 100) / 100 }));
-  const first = pts[0], last = pts[pts.length - 1];
-  const vals = pts.map(p => p.v), min = Math.min(...vals), max = Math.max(...vals);
+  const first = pts[0],
+    last = pts[pts.length - 1];
+  const vals = pts.map(p => p.v),
+    min = Math.min(...vals),
+    max = Math.max(...vals);
   const delta = Math.round((last.v - first.v) * 100) / 100;
-  const W = 340, H = 150, L = 44, R = 10, T = 10, B = 22;
-  let lo = min, hi = max; if (lo === hi) { lo -= 1; hi += 1; }
-  const t0 = Date.parse(first.date), t1 = Date.parse(last.date);
+  const W = 340,
+    H = 150,
+    L = 44,
+    R = 10,
+    T = 10,
+    B = 22;
+  let lo = min,
+    hi = max;
+  if (lo === hi) {
+    lo -= 1;
+    hi += 1;
+  }
+  const t0 = Date.parse(first.date),
+    t1 = Date.parse(last.date);
   /** @param {{ date: string }} p */
-  const x = p => pts.length === 1 ? (L + W - R) / 2 : L + (Date.parse(p.date) - t0) / (t1 - t0) * (W - L - R);
+  const x = p => (pts.length === 1 ? (L + W - R) / 2 : L + ((Date.parse(p.date) - t0) / (t1 - t0)) * (W - L - R));
   /** @param {number} v */
-  const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const y = v => T + ((hi - v) / (hi - lo)) * (H - T - B);
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
   const area = `${line} L${x(last).toFixed(1)},${H - B} L${x(first).toFixed(1)},${H - B} Z`;
   return `
@@ -352,14 +459,19 @@ function addSet() {
   const f = ui.form[ui.cur];
   const reps = parseNum($input('f-reps').value);
   const weight = Math.round(parseNum($input('f-weight').value) * 100) / 100;
-  if (!Number.isInteger(reps) || reps <= 0 || !(weight >= 0)) return toast('Enter whole reps and a weight (0 = bodyweight)');
+  if (!Number.isInteger(reps) || reps <= 0 || !(weight >= 0))
+    return toast('Enter whole reps and a weight (0 = bodyweight)');
   Object.assign(f, { reps, weight });
   /** @type {LoggedSet} */
   const set = { id: uid(), exId: ui.cur, date: f.date, reps, weight, ts: Date.now() };
   db.sets.push(set);
-  if (!save()) { db.sets.pop(); return; }
+  if (!save()) {
+    db.sets.pop();
+    return;
+  }
   askPersist();
-  rerender(); toast(`Set added: ${fmtSet(set)}`);
+  rerender();
+  toast(`Set added: ${fmtSet(set)}`);
 }
 function renameExercise() {
   const ex = exById(ui.cur);
@@ -369,8 +481,12 @@ function renameExercise() {
   if (db.exercises.some(e => e.id !== ex.id && sameName(e.name, name))) return toast(`“${name}” already exists`);
   const old = ex.name;
   ex.name = name;
-  if (!save()) { ex.name = old; return; }
-  rerender(); toast('Renamed');
+  if (!save()) {
+    ex.name = old;
+    return;
+  }
+  rerender();
+  toast('Renamed');
 }
 
 /* ---------- Screen: data & backup ---------- */
@@ -405,11 +521,16 @@ function renderData() {
         <a class="btn" href="https://github.com/thinterberger/simple-fitness-tracker" target="_blank" rel="noopener">Source code ↗</a>
       </section>
     </main>`;
-  navigator.storage?.persisted?.().then(p => {
-    const el = document.getElementById('persist'); // may be gone if the user already navigated away
-    if (el) el.textContent = p ? '✓ Storage is persistent. The browser won\'t clear it.'
-      : 'Storage may be cleared by the browser if space runs low or (on iPhone) the app isn\'t opened for weeks. Back up regularly.';
-  }).catch(() => {});
+  navigator.storage
+    ?.persisted?.()
+    .then(p => {
+      const el = document.getElementById('persist'); // may be gone if the user already navigated away
+      if (el)
+        el.textContent = p
+          ? "✓ Storage is persistent. The browser won't clear it."
+          : "Storage may be cleared by the browser if space runs low or (on iPhone) the app isn't opened for weeks. Back up regularly.";
+    })
+    .catch(() => {});
 }
 
 // Share sheet when possible (phones), otherwise a plain download. Must be called directly from a tap.
@@ -417,15 +538,23 @@ function renderData() {
 async function shareOrDownload(name, text, type) {
   const candidates = [new File([text], name, { type })];
   // Android Chrome refuses to share .json files; .txt with the same content is accepted.
-  if (!type.startsWith('text/')) candidates.push(new File([text], name.replace(/\.\w+$/, '.txt'), { type: 'text/plain' }));
+  if (!type.startsWith('text/'))
+    candidates.push(new File([text], name.replace(/\.\w+$/, '.txt'), { type: 'text/plain' }));
   const file = candidates.find(f => navigator.canShare?.({ files: [f] }));
   if (file) {
-    try { await navigator.share({ files: [file] }); return true; }
-    catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return false; }
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return false;
+    }
   }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(candidates[0]); a.download = name;
-  document.body.append(a); a.click(); a.remove();
+  a.href = URL.createObjectURL(candidates[0]);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   return true;
 }
@@ -434,47 +563,69 @@ async function backup() {
   const data = JSON.stringify({ ...db, lastBackup: now, app: 'simple-fitness-tracker', exportedAt: now });
   if (await shareOrDownload(`fitness-backup-${today()}.json`, data, 'application/json')) {
     db.lastBackup = now;
-    save(); askPersist(); rerender(); toast('Backup saved');
+    save();
+    askPersist();
+    rerender();
+    toast('Backup saved');
   }
 }
 function toCsv() {
   /** @param {string} v */
   const q = v => {
-    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; // keep spreadsheets from treating names as formulas
+    if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`; // keep spreadsheets from treating names as formulas
     return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
   };
   /** @type {Record<string, string>} */
   const names = Object.fromEntries(db.exercises.map(e => [e.id, e.name]));
   /** @type {(string | number)[][]} */
   const rows = [['date', 'exercise', 'set', 'reps', 'weight_kg']];
-  const sorted = [...db.sets].sort((a, b) => a.date.localeCompare(b.date) || names[a.exId].localeCompare(names[b.exId]) || a.ts - b.ts);
+  const sorted = [...db.sets].sort(
+    (a, b) => a.date.localeCompare(b.date) || names[a.exId].localeCompare(names[b.exId]) || a.ts - b.ts,
+  );
   /** @type {Record<string, number>} */
   const n = {};
   for (const s of sorted) {
-    const k = s.date + '|' + s.exId; n[k] = (n[k] || 0) + 1;
+    const k = `${s.date}|${s.exId}`;
+    n[k] = (n[k] || 0) + 1;
     rows.push([s.date, q(names[s.exId]), n[k], s.reps, s.weight]);
   }
-  return '\ufeff' + rows.map(r => r.join(',')).join('\r\n') + '\r\n'; // BOM: Excel reads UTF-8 names correctly
+  return `\ufeff${rows.map(r => r.join(',')).join('\r\n')}\r\n`; // BOM: Excel reads UTF-8 names correctly
 }
 /** @param {File} file */
 async function restore(file) {
   let r;
-  try { r = clean(JSON.parse(await file.text())); } catch {}
+  try {
+    r = clean(JSON.parse(await file.text()));
+  } catch {}
   if (!r) return toast('Not a valid Simple Fitness Tracker backup');
   const d = r.data;
-  const warn = r.skipped ? `\n\n${r.skipped} invalid ${r.skipped === 1 ? 'entry' : 'entries'} in the file will be skipped.` : '';
-  if (!confirm(`Replace the data on this device (${plural(db.exercises.length, 'exercise')}, ${plural(db.sets.length, 'set')}) with the backup (${plural(d.exercises.length, 'exercise')}, ${plural(d.sets.length, 'set')})?${warn}`)) return;
+  const warn = r.skipped
+    ? `\n\n${r.skipped} invalid ${r.skipped === 1 ? 'entry' : 'entries'} in the file will be skipped.`
+    : '';
+  if (
+    !confirm(
+      `Replace the data on this device (${plural(db.exercises.length, 'exercise')}, ${plural(db.sets.length, 'set')}) with the backup (${plural(d.exercises.length, 'exercise')}, ${plural(d.sets.length, 'set')})?${warn}`,
+    )
+  )
+    return;
   const prev = db;
   db = d;
-  if (!save()) { db = prev; return; }
+  if (!save()) {
+    db = prev;
+    return;
+  }
   ui.form = {};
-  rerender(); toast('Backup restored');
+  rerender();
+  toast('Backup restored');
 }
 
 /* ---------- Events ---------- */
 /** Handlers for elements with data-a="<name>"; t is the clicked element. @type {Record<string, (t: HTMLElement) => void>} */
 const actions = {
-  edit() { ui.edit = !ui.edit; rerender(); },
+  edit() {
+    ui.edit = !ui.edit;
+    rerender();
+  },
   add: addExercise,
   delEx(t) {
     const e = exById(t.dataset.id ?? '');
@@ -484,33 +635,50 @@ const actions = {
     const prev = { exercises: db.exercises, sets: db.sets };
     db.exercises = db.exercises.filter(x => x.id !== e.id);
     db.sets = db.sets.filter(s => s.exId !== e.id);
-    if (!save()) { Object.assign(db, prev); return; }
+    if (!save()) {
+      Object.assign(db, prev);
+      return;
+    }
     delete ui.form[e.id];
     if (!db.exercises.length) ui.edit = false;
-    rerender(); toast('Exercise deleted');
+    rerender();
+    toast('Exercise deleted');
   },
-  metric(t) { ui.metric = t.dataset.m ?? 'top'; rerender(); },
+  metric(t) {
+    ui.metric = t.dataset.m ?? 'top';
+    rerender();
+  },
   step(t) {
     const key = /** @type {'reps' | 'weight'} */ (t.dataset.f);
-    const inp = $input('f-' + key);
+    const inp = $input(`f-${key}`);
     const v = Math.max(0, Math.round(((parseNum(inp.value) || 0) + Number(t.dataset.d)) * 100) / 100);
-    inp.value = String(v); ui.form[ui.cur][key] = v;
+    inp.value = String(v);
+    ui.form[ui.cur][key] = v;
   },
   delSet(t) {
     const prev = db.sets;
     db.sets = db.sets.filter(s => s.id !== t.dataset.id);
-    if (!save()) { db.sets = prev; return; }
-    rerender(); toast('Set removed');
+    if (!save()) {
+      db.sets = prev;
+      return;
+    }
+    rerender();
+    toast('Set removed');
   },
   pickDate(t) {
     ui.form[ui.cur].date = t.dataset.date ?? today();
     rerender();
-    const m = app.querySelector('main'); if (m) m.scrollTop = 0;
+    const m = app.querySelector('main');
+    if (m) m.scrollTop = 0;
   },
   rename: renameExercise,
   backup,
-  restore() { $('restoreFile').click(); },
-  csv() { shareOrDownload(`fitness-export-${today()}.csv`, toCsv(), 'text/csv').then(ok => ok && toast('CSV exported')); },
+  restore() {
+    $('restoreFile').click();
+  },
+  csv() {
+    shareOrDownload(`fitness-export-${today()}.csv`, toCsv(), 'text/csv').then(ok => ok && toast('CSV exported'));
+  },
 };
 app.addEventListener('click', e => {
   const t = /** @type {HTMLElement} */ (e.target).closest('[data-a]');
@@ -519,30 +687,48 @@ app.addEventListener('click', e => {
 // History rows are list items; let Enter/Space activate them like buttons.
 app.addEventListener('keydown', e => {
   const t = /** @type {HTMLElement} */ (e.target);
-  if ((e.key === 'Enter' || e.key === ' ') && t.matches('li[data-a]')) { e.preventDefault(); t.click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && t.matches('li[data-a]')) {
+    e.preventDefault();
+    t.click();
+  }
 });
 app.addEventListener('input', e => {
   const t = /** @type {HTMLInputElement} */ (e.target);
   const key = /** @type {'reps' | 'weight' | undefined} */ (t.dataset.f);
-  if (t.id === 'q') { ui.q = t.value; updateList(); }
-  else if (key && ui.cur) ui.form[ui.cur][key] = t.value;
+  if (t.id === 'q') {
+    ui.q = t.value;
+    updateList();
+  } else if (key && ui.cur) ui.form[ui.cur][key] = t.value;
 });
 app.addEventListener('change', e => {
   const t = /** @type {HTMLInputElement} */ (e.target);
-  if (t.id === 'f-date' && t.value) { ui.form[ui.cur].date = t.value; rerender(); }
+  if (t.id === 'f-date' && t.value) {
+    ui.form[ui.cur].date = t.value;
+    rerender();
+  }
   const file = t.id === 'restoreFile' ? t.files?.[0] : undefined;
-  if (file) { restore(file); t.value = ''; }
+  if (file) {
+    restore(file);
+    t.value = '';
+  }
 });
 app.addEventListener('submit', e => {
   e.preventDefault();
   if (/** @type {HTMLElement} */ (e.target).dataset.form === 'log') return addSet();
   // Enter does what the screen shows: open the exact match, otherwise "+ Add".
   const exact = db.exercises.find(x => sameName(x.name, ui.q));
-  if (exact) { ui.q = ''; location.hash = '#/ex/' + exact.id; }
-  else addExercise();
+  if (exact) {
+    ui.q = '';
+    location.hash = `#/ex/${exact.id}`;
+  } else addExercise();
 });
 // Another tab/window changed the data: reload it so we never overwrite newer data.
-addEventListener('storage', e => { if (e.key === KEY) { db = load(); rerender(); } });
+addEventListener('storage', e => {
+  if (e.key === KEY) {
+    db = load();
+    rerender();
+  }
+});
 
 route();
 
