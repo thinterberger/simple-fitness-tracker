@@ -4,9 +4,12 @@
   "type": "module",
   "scripts": {
     "serve": "python3 -m http.server 8000",
-    "test": "node test/e2e.mjs"
+    "test": "node test/e2e.mjs",
+    "typecheck": "tsc -p jsconfig.json && tsc -p jsconfig.sw.json && tsc -p test/jsconfig.json"
   },
   "devDependencies": {
-    "puppeteer-core": "^26.3.0"
+    "@types/node": "^26.6.12",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2"
   }
 }

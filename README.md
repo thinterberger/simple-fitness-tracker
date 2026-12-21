@@ -11,6 +11,7 @@ A simple offline fitness tracker. It lists your exercises, logs your sets (reps 
 Every change should keep the project small and easy to understand:
 
 - Plain HTML, CSS and JavaScript. No framework, no build step, no runtime dependencies.
+- Types are JSDoc comments checked by TypeScript, so the code that runs is the code you write.
 - No server, no accounts, no tracking. Data stays on the device.
 - Add a feature only if tracking workouts really needs it. When in doubt, leave it out.
 - Prefer deleting code over adding options.
@@ -40,7 +41,9 @@ The APK is a thin wrapper (a [Trusted Web Activity](https://developer.chrome.com
 
 ```sh
 npm run serve                # python3 -m http.server 8000 → http://localhost:8000
-npm install && npm test      # end-to-end test in headless Firefox (set FIREFOX=/path if it isn't /usr/bin/firefox)
+npm install
+npm run typecheck            # TypeScript checks the plain JS via JSDoc comments (nothing is compiled)
+npm test                     # end-to-end test in headless Firefox (set FIREFOX=/path if it isn't /usr/bin/firefox)
 ```
 
 | File | Purpose |
@@ -50,6 +53,8 @@ npm install && npm test      # end-to-end test in headless Firefox (set FIREFOX=
 | `manifest.webmanifest`, `icon*` | Install metadata and icons |
 | `twa-manifest.json` | Android wrapper config (Bubblewrap) |
 | `test/e2e.mjs` | End-to-end test |
+| `jsconfig*.json`, `test/jsconfig.json` | Type-check settings for the page, the service worker and the test |
+| `.github/workflows/ci.yml` | Type check + end-to-end tests on every push and pull request |
 | `.github/workflows/pages.yml` | Deploys the app to GitHub Pages on every push to `main` |
 | `.github/workflows/android.yml` | Builds the signed APK and publishes a GitHub Release for every `v*` tag |
 

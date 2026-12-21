@@ -1,40 +1,80 @@
+// @ts-check
 'use strict';
 /* Simple Fitness Tracker — offline. All data lives in localStorage under KEY. */
-const KEY = 'fitness.v1';
-const app = document.getElementById('app');
 
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/**
+ * @typedef {{ id: string, name: string }} Exercise
+ * @typedef {{ id: string, exId: string, date: string, reps: number, weight: number, ts: number }} LoggedSet
+ *   date is a local calendar day 'YYYY-MM-DD'; weight is kg (0 = bodyweight); ts orders sets within a day.
+ * @typedef {{ version: 1, exercises: Exercise[], sets: LoggedSet[], lastBackup: string | null }} Db
+ * @typedef {{ date: string, sets: LoggedSet[] }} Day
+ * @typedef {{ k: string, label: string, unit: string, fn: (sets: LoggedSet[]) => number }} Metric
+ * @typedef {{ date: string, reps: number | string, weight: number | string }} LogForm
+ *   reps/weight hold whatever is typed until a set is added.
+ */
+
+const KEY = 'fitness.v1';
+
+/** Element the current screen must contain. Throws instead of silently returning null. @param {string} id */
+const $ = id => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`#${id} is missing`);
+  return el;
+};
+/** @param {string} id */
+const $input = id => /** @type {HTMLInputElement} */ ($(id));
+const app = $('app');
+
+/** @type {Record<string, string>} */
+const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+/** HTML-escapes any value for use in text or attribute positions. @param {unknown} s */
+const esc = s => String(s).replace(/[&<>"']/g, c => ENTITIES[c]);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const isoDay = d => { d = new Date(d); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+/** Local calendar day as 'YYYY-MM-DD'. @param {Date | number | string} when */
+const isoDay = when => { const d = new Date(when); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const today = () => isoDay(new Date());
+/** @param {number | string} n */
 const fmtNum = n => (+n).toLocaleString('en', { maximumFractionDigits: 2 });
+/** @param {string} iso */
 const fmtDate = iso => {
   const d = new Date(iso + 'T00:00');
+  /** @type {Intl.DateTimeFormatOptions} */
   const opts = { day: 'numeric', month: 'short' };
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = '2-digit';
   return d.toLocaleDateString('en', opts);
 };
 // Whole calendar days, so a backup at 23:00 reads "yesterday" the next morning.
+/** @param {string} iso */
 const ago = iso => { const d = Math.round((Date.parse(today()) - Date.parse(isoDay(iso))) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+/** @param {number} n @param {string} word */
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** @param {string} s */
 const normName = s => s.trim().replace(/\s+/g, ' ');
+/** @param {string} a @param {string} b */
 const sameName = (a, b) => normName(a).toLowerCase() === normName(b).toLowerCase();
 // Accepts "62.5" and "62,5" (comma keyboards). Returns NaN for anything else.
-const parseNum = v => { v = String(v).trim().replace(',', '.'); return /^\d+(\.\d+)?$|^\.\d+$/.test(v) ? +v : NaN; };
+/** @param {unknown} v */
+const parseNum = v => { const t = String(v).trim().replace(',', '.'); return /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? +t : NaN; };
 
 /* ---------- Storage ---------- */
+/** @returns {Db} */
 const empty = () => ({ version: 1, exercises: [], sets: [], lastBackup: null });
 // Ids end up in HTML attributes and URLs, so only this charset is allowed.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** @param {unknown} v @returns {v is string} */
 const validDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
   && !isNaN(Date.parse(v + 'T00:00Z')) && new Date(v + 'T00:00Z').toISOString().slice(0, 10) === v;
 
 // Validates and normalises data from storage or a backup file.
 // Returns { data, skipped } (skipped = entries that were dropped), or null if it isn't our data.
+/** @param {any} d untrusted parsed JSON @returns {{ data: Db, skipped: number } | null} */
 function clean(d) {
   if (!d || !Array.isArray(d.exercises) || !Array.isArray(d.sets)) return null;
   let skipped = 0;
-  const idMap = new Map(), exercises = [];
+  /** @type {Map<string, string>} */
+  const idMap = new Map();
+  /** @type {Exercise[]} */
+  const exercises = [];
   for (const e of d.exercises) {
     const key = typeof e?.id === 'string' || typeof e?.id === 'number' ? String(e.id) : null;
     const name = typeof e?.name === 'string' ? normName(e.name) : '';
@@ -44,7 +84,10 @@ function clean(d) {
     idMap.set(key, id);
     if (!same) exercises.push({ id, name });
   }
-  const setIds = new Set(), sets = [];
+  /** @type {Set<string>} */
+  const setIds = new Set();
+  /** @type {LoggedSet[]} */
+  const sets = [];
   for (const s of d.sets) {
     const exId = s && idMap.get(String(s.exId));
     if (!exId || !validDate(s.date) || !Number.isInteger(s.reps) || s.reps <= 0
@@ -53,10 +96,12 @@ function clean(d) {
     setIds.add(id);
     sets.push({ id, exId, date: s.date, reps: s.reps, weight: s.weight, ts: Number.isFinite(s.ts) ? s.ts : Date.parse(s.date) });
   }
+  /** @type {Db} */
   const data = { version: 1, exercises, sets, lastBackup: typeof d.lastBackup === 'string' ? d.lastBackup : null };
   return { data, skipped };
 }
 
+/** @returns {Db} */
 function load() {
   const raw = localStorage.getItem(KEY);
   if (raw) {
@@ -82,40 +127,54 @@ function askPersist() {
 }
 
 /* ---------- Domain helpers ---------- */
+/** @param {string} id */
 const exById = id => db.exercises.find(e => e.id === id);
+/** @param {string} id */
 const setsOf = id => db.sets.filter(s => s.exId === id);
+/** Sets grouped per day, oldest day first. @param {LoggedSet[]} sets @returns {Day[]} */
 function byDay(sets) {
+  /** @type {Record<string, LoggedSet[]>} */
   const m = {};
   [...sets].sort((a, b) => a.ts - b.ts).forEach(s => (m[s.date] ||= []).push(s));
   return Object.keys(m).sort().map(date => ({ date, sets: m[date] }));
 }
 // An exercise is bodyweight when nothing has ever been logged with weight; then we chart reps.
+/** @param {LoggedSet[]} sets */
 const isBodyweight = sets => sets.length > 0 && sets.every(s => s.weight === 0);
+/** @type {Metric[]} */
 const WEIGHTED = [
   { k: 'top',  label: 'Top set',  unit: 'kg', fn: ss => Math.max(...ss.map(s => s.weight)) },
   { k: 'vol',  label: 'Volume',   unit: 'kg', fn: ss => ss.reduce((a, s) => a + s.reps * s.weight, 0) },
   { k: 'e1rm', label: 'Est. 1RM', unit: 'kg', fn: ss => Math.max(...ss.map(s => s.reps === 1 ? s.weight : s.weight * (1 + s.reps / 30))) },
 ];
+/** @type {Metric[]} */
 const BODYWEIGHT = [
   { k: 'top', label: 'Best set',   unit: 'reps', fn: ss => Math.max(...ss.map(s => s.reps)) },
   { k: 'vol', label: 'Total reps', unit: 'reps', fn: ss => ss.reduce((a, s) => a + s.reps, 0) },
 ];
+/** @param {LoggedSet[]} sets */
 const metricsFor = sets => isBodyweight(sets) ? BODYWEIGHT : WEIGHTED;
+/** @param {LoggedSet} s */
 const fmtSet = s => s.weight > 0 ? `${s.reps} × ${fmtNum(s.weight)} kg` : `${s.reps} reps | bodyweight`;
+/** @param {LoggedSet} s */
 const fmtSetShort = s => `${s.reps}×${s.weight > 0 ? fmtNum(s.weight) : 'BW'}`;
 
+/** @type {ReturnType<typeof setTimeout> | undefined} */
 let toastTimer;
+/** @param {string} msg */
 function toast(msg) {
-  const t = document.getElementById('toast');
+  const t = $('toast');
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
 }
 
 /* ---------- UI state + routing ---------- */
-const ui = { q: '', edit: false, metric: 'top', form: {}, cur: null };
+/** @type {{ q: string, edit: boolean, metric: string, form: Record<string, LogForm>, cur: string }} */
+const ui = { q: '', edit: false, metric: 'top', form: {}, cur: '' }; // cur = id of the open exercise
 function route() {
   const [, a, b] = (location.hash.slice(1) || '/').split('/');
-  if (a === 'ex' && exById(b)) renderEx(b);
+  const ex = a === 'ex' ? exById(b) : undefined;
+  if (ex) renderEx(ex);
   else if (a === 'data') renderData();
   else renderList();
 }
@@ -134,7 +193,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- Screen: exercise list ---------- */
 function backupBanner() {
-  const stale = !db.lastBackup || Date.now() - new Date(db.lastBackup) > 7 * 864e5;
+  const stale = !db.lastBackup || Date.now() - Date.parse(db.lastBackup) > 7 * 864e5;
   return db.sets.length && stale
     ? `<a class="banner" href="#/data">⚠ Last backup: ${db.lastBackup ? ago(db.lastBackup) : 'never'}. Tap to back up</a>` : '';
 }
@@ -166,10 +225,11 @@ function updateList() {
   const none = !db.exercises.length
     ? '<li class="empty">No exercises yet. Type a name above (e.g. “Bench Press”) and press Enter.</li>'
     : '<li class="empty">No exercises found</li>';
-  document.getElementById('results').innerHTML = `
+  $('results').innerHTML = `
     ${q && !exact ? `<button class="add-row" data-a="add">+ Add “${esc(q)}”</button>` : ''}
     ${list.length || !q ? `<ul class="list">${list.map(rowHtml).join('') || none}</ul>` : ''}`;
 }
+/** @param {Exercise} e */
 function rowHtml(e) {
   const sets = setsOf(e.id), last = byDay(sets).at(-1);
   let meta = 'No sets yet';
@@ -197,10 +257,12 @@ function addExercise() {
 }
 
 /* ---------- Screen: exercise detail ---------- */
+/** @param {LoggedSet[]} sets @returns {LogForm} */
 function defaultForm(sets) {
   const last = [...sets].sort((a, b) => b.ts - a.ts)[0];
   return { date: today(), reps: last ? last.reps : 8, weight: last ? last.weight : 0 };
 }
+/** @param {'reps' | 'weight'} f @param {string} label @param {number | string} val @param {number} d @param {string} mode */
 function stepper(f, label, val, d, mode) {
   return `<div class="field"><span>${label}</span><div class="stepper">
     <button type="button" data-a="step" data-f="${f}" data-d="${-d}" aria-label="Decrease ${label}">−</button>
@@ -208,9 +270,10 @@ function stepper(f, label, val, d, mode) {
     <button type="button" data-a="step" data-f="${f}" data-d="${d}" aria-label="Increase ${label}">+</button>
   </div></div>`;
 }
-function renderEx(id) {
+/** @param {Exercise} ex */
+function renderEx(ex) {
+  const id = ex.id;
   ui.cur = id;
-  const ex = exById(id);
   const sets = setsOf(id);
   const f = ui.form[id] ||= defaultForm(sets);
   const days = byDay(sets);
@@ -250,17 +313,20 @@ function renderEx(id) {
       </section>
     </main>`;
 }
+/** @param {Day[]} days @param {Metric} m */
 function chartHtml(days, m) {
   if (!days.length) return '<p class="muted chart-empty">Log a few sets to see your progress.</p>';
   const u = m.unit;
   const pts = days.map(d => ({ date: d.date, v: Math.round(m.fn(d.sets) * 100) / 100 }));
-  const first = pts[0], last = pts.at(-1);
+  const first = pts[0], last = pts[pts.length - 1];
   const vals = pts.map(p => p.v), min = Math.min(...vals), max = Math.max(...vals);
   const delta = Math.round((last.v - first.v) * 100) / 100;
   const W = 340, H = 150, L = 44, R = 10, T = 10, B = 22;
   let lo = min, hi = max; if (lo === hi) { lo -= 1; hi += 1; }
   const t0 = Date.parse(first.date), t1 = Date.parse(last.date);
+  /** @param {{ date: string }} p */
   const x = p => pts.length === 1 ? (L + W - R) / 2 : L + (Date.parse(p.date) - t0) / (t1 - t0) * (W - L - R);
+  /** @param {number} v */
   const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
   const area = `${line} L${x(last).toFixed(1)},${H - B} L${x(first).toFixed(1)},${H - B} Z`;
@@ -284,10 +350,11 @@ function chartHtml(days, m) {
 }
 function addSet() {
   const f = ui.form[ui.cur];
-  const reps = parseNum(document.getElementById('f-reps').value);
-  const weight = Math.round(parseNum(document.getElementById('f-weight').value) * 100) / 100;
+  const reps = parseNum($input('f-reps').value);
+  const weight = Math.round(parseNum($input('f-weight').value) * 100) / 100;
   if (!Number.isInteger(reps) || reps <= 0 || !(weight >= 0)) return toast('Enter whole reps and a weight (0 = bodyweight)');
   Object.assign(f, { reps, weight });
+  /** @type {LoggedSet} */
   const set = { id: uid(), exId: ui.cur, date: f.date, reps, weight, ts: Date.now() };
   db.sets.push(set);
   if (!save()) { db.sets.pop(); return; }
@@ -296,6 +363,7 @@ function addSet() {
 }
 function renameExercise() {
   const ex = exById(ui.cur);
+  if (!ex) return;
   const name = normName(prompt('Rename exercise', ex.name) || '').slice(0, 60);
   if (!name || name === ex.name) return;
   if (db.exercises.some(e => e.id !== ex.id && sameName(e.name, name))) return toast(`“${name}” already exists`);
@@ -338,13 +406,14 @@ function renderData() {
       </section>
     </main>`;
   navigator.storage?.persisted?.().then(p => {
-    const el = document.getElementById('persist');
+    const el = document.getElementById('persist'); // may be gone if the user already navigated away
     if (el) el.textContent = p ? '✓ Storage is persistent. The browser won\'t clear it.'
       : 'Storage may be cleared by the browser if space runs low or (on iPhone) the app isn\'t opened for weeks. Back up regularly.';
   }).catch(() => {});
 }
 
 // Share sheet when possible (phones), otherwise a plain download. Must be called directly from a tap.
+/** @param {string} name @param {string} text @param {string} type @returns {Promise<boolean>} false if the user cancelled */
 async function shareOrDownload(name, text, type) {
   const candidates = [new File([text], name, { type })];
   // Android Chrome refuses to share .json files; .txt with the same content is accepted.
@@ -352,7 +421,7 @@ async function shareOrDownload(name, text, type) {
   const file = candidates.find(f => navigator.canShare?.({ files: [f] }));
   if (file) {
     try { await navigator.share({ files: [file] }); return true; }
-    catch (e) { if (e.name === 'AbortError') return false; }
+    catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return false; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(candidates[0]); a.download = name;
@@ -369,14 +438,17 @@ async function backup() {
   }
 }
 function toCsv() {
+  /** @param {string} v */
   const q = v => {
-    v = String(v);
     if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; // keep spreadsheets from treating names as formulas
     return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
   };
+  /** @type {Record<string, string>} */
   const names = Object.fromEntries(db.exercises.map(e => [e.id, e.name]));
+  /** @type {(string | number)[][]} */
   const rows = [['date', 'exercise', 'set', 'reps', 'weight_kg']];
   const sorted = [...db.sets].sort((a, b) => a.date.localeCompare(b.date) || names[a.exId].localeCompare(names[b.exId]) || a.ts - b.ts);
+  /** @type {Record<string, number>} */
   const n = {};
   for (const s of sorted) {
     const k = s.date + '|' + s.exId; n[k] = (n[k] || 0) + 1;
@@ -384,6 +456,7 @@ function toCsv() {
   }
   return '\ufeff' + rows.map(r => r.join(',')).join('\r\n') + '\r\n'; // BOM: Excel reads UTF-8 names correctly
 }
+/** @param {File} file */
 async function restore(file) {
   let r;
   try { r = clean(JSON.parse(await file.text())); } catch {}
@@ -399,11 +472,14 @@ async function restore(file) {
 }
 
 /* ---------- Events ---------- */
+/** Handlers for elements with data-a="<name>"; t is the clicked element. @type {Record<string, (t: HTMLElement) => void>} */
 const actions = {
   edit() { ui.edit = !ui.edit; rerender(); },
   add: addExercise,
   delEx(t) {
-    const e = exById(t.dataset.id), n = setsOf(e.id).length;
+    const e = exById(t.dataset.id ?? '');
+    if (!e) return;
+    const n = setsOf(e.id).length;
     if (!confirm(`Delete “${e.name}”${n ? ` and its ${n} logged ${n === 1 ? 'set' : 'sets'}` : ''}?`)) return;
     const prev = { exercises: db.exercises, sets: db.sets };
     db.exercises = db.exercises.filter(x => x.id !== e.id);
@@ -413,11 +489,12 @@ const actions = {
     if (!db.exercises.length) ui.edit = false;
     rerender(); toast('Exercise deleted');
   },
-  metric(t) { ui.metric = t.dataset.m; rerender(); },
+  metric(t) { ui.metric = t.dataset.m ?? 'top'; rerender(); },
   step(t) {
-    const inp = document.getElementById('f-' + t.dataset.f);
-    const v = Math.max(0, Math.round(((parseNum(inp.value) || 0) + +t.dataset.d) * 100) / 100);
-    inp.value = v; ui.form[ui.cur][t.dataset.f] = v;
+    const key = /** @type {'reps' | 'weight'} */ (t.dataset.f);
+    const inp = $input('f-' + key);
+    const v = Math.max(0, Math.round(((parseNum(inp.value) || 0) + Number(t.dataset.d)) * 100) / 100);
+    inp.value = String(v); ui.form[ui.cur][key] = v;
   },
   delSet(t) {
     const prev = db.sets;
@@ -425,31 +502,40 @@ const actions = {
     if (!save()) { db.sets = prev; return; }
     rerender(); toast('Set removed');
   },
-  pickDate(t) { ui.form[ui.cur].date = t.dataset.date; rerender(); app.querySelector('main').scrollTop = 0; },
+  pickDate(t) {
+    ui.form[ui.cur].date = t.dataset.date ?? today();
+    rerender();
+    const m = app.querySelector('main'); if (m) m.scrollTop = 0;
+  },
   rename: renameExercise,
   backup,
-  restore() { document.getElementById('restoreFile').click(); },
+  restore() { $('restoreFile').click(); },
   csv() { shareOrDownload(`fitness-export-${today()}.csv`, toCsv(), 'text/csv').then(ok => ok && toast('CSV exported')); },
 };
 app.addEventListener('click', e => {
-  const t = e.target.closest('[data-a]');
-  if (t) actions[t.dataset.a]?.(t, e);
+  const t = /** @type {HTMLElement} */ (e.target).closest('[data-a]');
+  if (t instanceof HTMLElement) actions[t.dataset.a ?? '']?.(t);
 });
 // History rows are list items; let Enter/Space activate them like buttons.
 app.addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('li[data-a]')) { e.preventDefault(); e.target.click(); }
+  const t = /** @type {HTMLElement} */ (e.target);
+  if ((e.key === 'Enter' || e.key === ' ') && t.matches('li[data-a]')) { e.preventDefault(); t.click(); }
 });
 app.addEventListener('input', e => {
-  if (e.target.id === 'q') { ui.q = e.target.value; updateList(); }
-  else if (e.target.dataset.f && ui.cur) ui.form[ui.cur][e.target.dataset.f] = e.target.value;
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  const key = /** @type {'reps' | 'weight' | undefined} */ (t.dataset.f);
+  if (t.id === 'q') { ui.q = t.value; updateList(); }
+  else if (key && ui.cur) ui.form[ui.cur][key] = t.value;
 });
 app.addEventListener('change', e => {
-  if (e.target.id === 'f-date' && e.target.value) { ui.form[ui.cur].date = e.target.value; rerender(); }
-  if (e.target.id === 'restoreFile' && e.target.files[0]) { restore(e.target.files[0]); e.target.value = ''; }
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (t.id === 'f-date' && t.value) { ui.form[ui.cur].date = t.value; rerender(); }
+  const file = t.id === 'restoreFile' ? t.files?.[0] : undefined;
+  if (file) { restore(file); t.value = ''; }
 });
 app.addEventListener('submit', e => {
   e.preventDefault();
-  if (e.target.dataset.form === 'log') return addSet();
+  if (/** @type {HTMLElement} */ (e.target).dataset.form === 'log') return addSet();
   // Enter does what the screen shows: open the exact match, otherwise "+ Add".
   const exact = db.exercises.find(x => sameName(x.name, ui.q));
   if (exact) { ui.q = ''; location.hash = '#/ex/' + exact.id; }

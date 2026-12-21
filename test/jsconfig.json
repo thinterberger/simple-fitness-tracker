@@ -1,0 +1,6 @@
+{
+  // Node test script; app.js is included so page.evaluate() callbacks can see the app's globals.
+  "extends": "../jsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["*.mjs", "../app.js"]
+}

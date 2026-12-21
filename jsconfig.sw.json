@@ -1,0 +1,6 @@
+{
+  // The service worker runs in a worker, not a page, so it gets the WebWorker types instead of DOM.
+  "extends": "./jsconfig.json",
+  "compilerOptions": { "lib": ["es2023", "webworker"] },
+  "include": ["sw.js"]
+}
