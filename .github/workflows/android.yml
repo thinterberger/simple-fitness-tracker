@@ -1,6 +1,3 @@
-# Builds a signed Android APK (a Trusted Web Activity wrapping the GitHub Pages app)
-# and attaches it to a GitHub Release, which is what Obtainium installs from.
-# Push a tag like v1.0.0 to release. Manual runs only build and upload an artifact.
 name: Android APK
 
 on:
@@ -30,7 +27,6 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --install "build-tools;36.1.0" > /dev/null
-          # Bubblewrap expects the SDK to contain tools/ or bin/.
           [ -e "$ANDROID_HOME/tools" ] || [ -e "$ANDROID_HOME/bin" ] || sudo ln -s "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
           mkdir -p ~/.bubblewrap
           jq -n --arg jdk "$JAVA_HOME" --arg sdk "$ANDROID_HOME" '{jdkPath: $jdk, androidSdkPath: $sdk}' > ~/.bubblewrap/config.json
@@ -38,7 +34,6 @@ jobs:
       - name: Set version
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then NAME="${GITHUB_REF_NAME#v}"; else NAME="0.0.0-dev.$GITHUB_RUN_NUMBER"; fi
-          # versionCode must grow with every build so Android accepts the update.
           jq --arg n "$NAME" --argjson c "$GITHUB_RUN_NUMBER" \
             '.appVersionName = $n | .appVersion = $n | .appVersionCode = $c' twa-manifest.json > t.json
           mv t.json twa-manifest.json

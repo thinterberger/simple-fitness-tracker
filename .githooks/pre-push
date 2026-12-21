@@ -1,5 +1,3 @@
 #!/bin/sh
-# Runs all checks before every push; the push is cancelled if one fails.
-# Enabled by `bun install` (see "prepare" in package.json). Skip once with: git push --no-verify
 echo "pre-push: running bun run check (lint, format, types, e2e)…"
 exec bun run check

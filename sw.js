@@ -1,8 +1,5 @@
 // @ts-check
-// Offline support: serve the app from cache instantly, refresh the cache in the background.
-// A new deploy is picked up on the next launch after the one that fetched it.
 const CACHE = 'fitness-v1';
-// Tell TypeScript this file runs as a service worker (not a page or plain worker).
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 const ASSETS = [
   './',
@@ -46,6 +43,5 @@ sw.addEventListener('fetch', e => {
   e.respondWith(
     cache.then(c => c.match(req, { ignoreSearch: true })).then(cached => cached || fresh.catch(() => Response.error())),
   );
-  // Keep the worker alive until the background refresh is written to the cache.
   e.waitUntil(fresh.catch(() => {}));
 });

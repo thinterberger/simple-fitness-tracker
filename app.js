@@ -1,6 +1,5 @@
 // @ts-check
 'use strict';
-/* Simple Fitness Tracker — offline. All data lives in localStorage under KEY. */
 
 /**
  * @typedef {{ id: string, name: string }} Exercise
@@ -15,7 +14,7 @@
 
 const KEY = 'fitness.v1';
 
-/** Element the current screen must contain. Throws instead of silently returning null. @param {string} id */
+/** @param {string} id */
 const $ = id => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`#${id} is missing`);
@@ -27,10 +26,10 @@ const app = $('app');
 
 /** @type {Record<string, string>} */
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-/** HTML-escapes any value for use in text or attribute positions. @param {unknown} s */
+/** @param {unknown} s */
 const esc = s => String(s).replace(/[&<>"']/g, c => ENTITIES[c]);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-/** Local calendar day as 'YYYY-MM-DD'. @param {Date | number | string} when */
+/** @param {Date | number | string} when */
 const isoDay = when => {
   const d = new Date(when);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -47,7 +46,6 @@ const fmtDate = iso => {
   if (d.getFullYear() !== new Date().getFullYear()) opts.year = '2-digit';
   return d.toLocaleDateString('en', opts);
 };
-// Whole calendar days, so a backup at 23:00 reads "yesterday" the next morning.
 /** @param {string} iso */
 const ago = iso => {
   const d = Math.round((Date.parse(today()) - Date.parse(isoDay(iso))) / 864e5);
@@ -59,17 +57,14 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const normName = s => s.trim().replace(/\s+/g, ' ');
 /** @param {string} a @param {string} b */
 const sameName = (a, b) => normName(a).toLowerCase() === normName(b).toLowerCase();
-// Accepts "62.5" and "62,5" (comma keyboards). Returns NaN for anything else.
 /** @param {unknown} v */
 const parseNum = v => {
   const t = String(v).trim().replace(',', '.');
   return /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? +t : NaN;
 };
 
-/* ---------- Storage ---------- */
 /** @returns {Db} */
 const empty = () => ({ version: 1, exercises: [], sets: [], lastBackup: null });
-// Ids end up in HTML attributes and URLs, so only this charset is allowed.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** @param {unknown} v @returns {v is string} */
 const validDate = v =>
@@ -78,9 +73,7 @@ const validDate = v =>
   !Number.isNaN(Date.parse(`${v}T00:00Z`)) &&
   new Date(`${v}T00:00Z`).toISOString().slice(0, 10) === v;
 
-// Validates and normalises data from storage or a backup file.
-// Returns { data, skipped } (skipped = entries that were dropped), or null if it isn't our data.
-/** @param {any} d untrusted parsed JSON @returns {{ data: Db, skipped: number } | null} */
+/** @param {any} d @returns {{ data: Db, skipped: number } | null} */
 function clean(d) {
   if (!d || !Array.isArray(d.exercises) || !Array.isArray(d.sets)) return null;
   let skipped = 0;
@@ -95,7 +88,7 @@ function clean(d) {
       skipped++;
       continue;
     }
-    const same = exercises.find(x => sameName(x.name, name)); // same name twice: merge
+    const same = exercises.find(x => sameName(x.name, name));
     const id = same ? same.id : SAFE_ID.test(key) ? key : uid();
     idMap.set(key, id);
     if (!same) exercises.push({ id, name });
@@ -141,7 +134,6 @@ function load() {
       const r = clean(JSON.parse(raw));
       if (r) return r.data;
     } catch {}
-    // Never silently overwrite unreadable data: park a copy before starting fresh.
     try {
       localStorage.setItem(`${KEY}.unreadable-${Date.now()}`, raw);
     } catch {}
@@ -161,19 +153,17 @@ function save() {
 
 let db = load();
 let persistAsked = false;
-// Ask the browser not to evict our data (matters most on iOS). Called on a user action.
 function askPersist() {
   if (persistAsked) return;
   persistAsked = true;
   navigator.storage?.persist?.().catch(() => {});
 }
 
-/* ---------- Domain helpers ---------- */
 /** @param {string} id */
 const exById = id => db.exercises.find(e => e.id === id);
 /** @param {string} id */
 const setsOf = id => db.sets.filter(s => s.exId === id);
-/** Sets grouped per day, oldest day first. @param {LoggedSet[]} sets @returns {Day[]} */
+/** @param {LoggedSet[]} sets @returns {Day[]} */
 function byDay(sets) {
   /** @type {Record<string, LoggedSet[]>} */
   const m = {};
@@ -185,7 +175,6 @@ function byDay(sets) {
     .sort()
     .map(date => ({ date, sets: m[date] }));
 }
-// An exercise is bodyweight when nothing has ever been logged with weight; then we chart reps.
 /** @param {LoggedSet[]} sets */
 const isBodyweight = sets => sets.length > 0 && sets.every(s => s.weight === 0);
 /** @type {Metric[]} */
@@ -222,7 +211,6 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
 }
 
-/* ---------- UI state + routing ---------- */
 /** @type {{ q: string, edit: boolean, metric: string, form: Record<string, LogForm>, cur: string }} */
 const ui = { q: '', edit: false, metric: 'top', form: {}, cur: '' }; // cur = id of the open exercise
 function route() {
@@ -238,12 +226,10 @@ function rerender() {
   const m = app.querySelector('main');
   if (m) m.scrollTop = st;
 }
-// Opening a screen starts a fresh log form (today's date, prefilled from the last set).
 addEventListener('hashchange', () => {
   ui.form = {};
   route();
 });
-// Coming back to the app on a new day: log on the new date.
 let renderedDay = today();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && renderedDay !== today()) {
@@ -253,14 +239,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-/* ---------- Screen: exercise list ---------- */
 function backupBanner() {
   const stale = !db.lastBackup || Date.now() - Date.parse(db.lastBackup) > 7 * 864e5;
   return db.sets.length && stale
     ? `<a class="banner" href="#/data">⚠ Last backup: ${db.lastBackup ? ago(db.lastBackup) : 'never'}. Tap to back up</a>`
     : '';
 }
-// Settings gear (Lucide "settings", ISC license), drawn in the accent colour.
+// Lucide "settings" icon, ISC license
 const GEAR = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
   <circle cx="12" cy="12" r="3"/>
@@ -325,7 +310,6 @@ function addExercise() {
   location.hash = `#/ex/${id}`;
 }
 
-/* ---------- Screen: exercise detail ---------- */
 /** @param {LoggedSet[]} sets @returns {LogForm} */
 function defaultForm(sets) {
   const last = [...sets].sort((a, b) => b.ts - a.ts)[0];
@@ -489,7 +473,6 @@ function renameExercise() {
   toast('Renamed');
 }
 
-/* ---------- Screen: data & backup ---------- */
 function renderData() {
   const kb = new Blob([localStorage.getItem(KEY) || '']).size / 1024;
   app.innerHTML = `
@@ -524,7 +507,7 @@ function renderData() {
   navigator.storage
     ?.persisted?.()
     .then(p => {
-      const el = document.getElementById('persist'); // may be gone if the user already navigated away
+      const el = document.getElementById('persist');
       if (el)
         el.textContent = p
           ? "✓ Storage is persistent. The browser won't clear it."
@@ -533,11 +516,9 @@ function renderData() {
     .catch(() => {});
 }
 
-// Share sheet when possible (phones), otherwise a plain download. Must be called directly from a tap.
 /** @param {string} name @param {string} text @param {string} type @returns {Promise<boolean>} false if the user cancelled */
 async function shareOrDownload(name, text, type) {
   const candidates = [new File([text], name, { type })];
-  // Android Chrome refuses to share .json files; .txt with the same content is accepted.
   if (!type.startsWith('text/'))
     candidates.push(new File([text], name.replace(/\.\w+$/, '.txt'), { type: 'text/plain' }));
   const file = candidates.find(f => navigator.canShare?.({ files: [f] }));
@@ -572,7 +553,7 @@ async function backup() {
 function toCsv() {
   /** @param {string} v */
   const q = v => {
-    if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`; // keep spreadsheets from treating names as formulas
+    if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
     return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
   };
   /** @type {Record<string, string>} */
@@ -589,7 +570,7 @@ function toCsv() {
     n[k] = (n[k] || 0) + 1;
     rows.push([s.date, q(names[s.exId]), n[k], s.reps, s.weight]);
   }
-  return `\ufeff${rows.map(r => r.join(',')).join('\r\n')}\r\n`; // BOM: Excel reads UTF-8 names correctly
+  return `\ufeff${rows.map(r => r.join(',')).join('\r\n')}\r\n`;
 }
 /** @param {File} file */
 async function restore(file) {
@@ -619,8 +600,7 @@ async function restore(file) {
   toast('Backup restored');
 }
 
-/* ---------- Events ---------- */
-/** Handlers for elements with data-a="<name>"; t is the clicked element. @type {Record<string, (t: HTMLElement) => void>} */
+/** @type {Record<string, (t: HTMLElement) => void>} */
 const actions = {
   edit() {
     ui.edit = !ui.edit;
@@ -684,7 +664,6 @@ app.addEventListener('click', e => {
   const t = /** @type {HTMLElement} */ (e.target).closest('[data-a]');
   if (t instanceof HTMLElement) actions[t.dataset.a ?? '']?.(t);
 });
-// History rows are list items; let Enter/Space activate them like buttons.
 app.addEventListener('keydown', e => {
   const t = /** @type {HTMLElement} */ (e.target);
   if ((e.key === 'Enter' || e.key === ' ') && t.matches('li[data-a]')) {
@@ -715,14 +694,12 @@ app.addEventListener('change', e => {
 app.addEventListener('submit', e => {
   e.preventDefault();
   if (/** @type {HTMLElement} */ (e.target).dataset.form === 'log') return addSet();
-  // Enter does what the screen shows: open the exact match, otherwise "+ Add".
   const exact = db.exercises.find(x => sameName(x.name, ui.q));
   if (exact) {
     ui.q = '';
     location.hash = `#/ex/${exact.id}`;
   } else addExercise();
 });
-// Another tab/window changed the data: reload it so we never overwrite newer data.
 addEventListener('storage', e => {
   if (e.key === KEY) {
     db = load();

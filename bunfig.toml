@@ -1,3 +1,2 @@
-# Run package binaries (tsc, biome) with Bun even though their shebang says node.
 [run]
 bun = true

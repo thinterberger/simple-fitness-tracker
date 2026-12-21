@@ -40,7 +40,7 @@ page.on('dialog', d => {
 });
 /** @param {string} sel */
 const text = sel => page.$eval(sel, el => el.textContent ?? '');
-/** @returns {Promise<Db>} what the app saved to localStorage */
+/** @returns {Promise<Db>} */
 const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('fitness.v1') || 'null'));
 /** @param {string} n */
 const shot = n => page.screenshot({ path: `/tmp/fitness-${n}.png` });
@@ -49,7 +49,6 @@ try {
   await page.goto(BASE);
   check('empty state shown', (await text('#results')).includes('No exercises yet'));
 
-  // Add exercise by typing + Enter
   await page.type('#q', 'Bench Press');
   await page.keyboard.press('Enter');
   await sleep(300);
@@ -58,7 +57,6 @@ try {
     (await page.evaluate(() => location.hash)).startsWith('#/ex/') && (await text('h1')) === 'Bench Press',
   );
 
-  // Log a past set (date change), then two sets today
   const past = await page.evaluate(() => isoDay(Date.now() - 7 * 864e5));
   await page.$eval(
     'input#f-date',
@@ -99,7 +97,6 @@ try {
   );
   await shot('bench');
 
-  // Metric switch
   await page.click('[data-a=metric][data-m=vol]');
   check(
     'volume metric',
@@ -110,19 +107,16 @@ try {
     await text('.stat b'),
   );
 
-  // Delete a set
   const before = d.sets.length;
   await page.click('[data-a=delSet]');
   await sleep(100);
   check('delete set', (await stored()).sets.length === before - 1);
 
-  // Rename
   dialogAnswer = 'Flat Bench';
   await page.click('[data-a=rename]');
   await sleep(200);
   check('rename', (await text('h1')) === 'Flat Bench' && (await stored()).exercises[0].name === 'Flat Bench');
 
-  // Bodyweight exercise
   await page.click('a.back');
   await sleep(200);
   await page.type('#q', 'Pull-up');
@@ -139,7 +133,6 @@ try {
   check('bodyweight set label', (await text('.sets')).includes('10 reps | bodyweight'));
   await shot('pullup');
 
-  // List + search
   await page.click('a.back');
   await sleep(200);
   check(
@@ -157,7 +150,6 @@ try {
   });
   await shot('list');
 
-  // CSV
   const csv = await page.evaluate(() => toCsv());
   check(
     'csv',
@@ -177,7 +169,6 @@ try {
     }),
   );
 
-  // Backup round trip: restore validates and replaces
   const snapshot = await page.evaluate(() => JSON.stringify(db));
   await page.evaluate(() => restore(new File(['{"nope":1}'], 'x.json')));
   await sleep(100);
@@ -205,7 +196,6 @@ try {
   await sleep(200);
   check('restore original', (await stored()).exercises.length === 2);
 
-  // ---- Regressions from QA review ----
   /** @param {unknown} obj */
   const restoreJson = obj => page.evaluate(s => restore(new File([s], 'r.json')), JSON.stringify(obj));
   const evilId = 'x" onmouseover="window.__pwn=1" data-z="';
@@ -303,7 +293,6 @@ try {
 
   const backupText = await page.evaluate(async () => {
     let t = '';
-    // Capture the backup file instead of opening the share sheet (global functions live on window).
     /** @type {any} */ (window).shareOrDownload = async (/** @type {string} */ _n, /** @type {string} */ s) => {
       t = s;
       return true;
@@ -320,19 +309,16 @@ try {
   });
   await sleep(200);
 
-  // Persistence across reload
   await page.reload();
   await sleep(300);
   check('data persists across reload', (await page.$$('.list li')).length === 2);
 
-  // Delete exercise
   await page.click('[data-a=edit]');
   await page.click('[data-a=delEx]');
   await sleep(200);
   d = await stored();
   check('delete exercise + its sets', d.exercises.length === 1 && d.sets.every(s => s.exId === d.exercises[0].id));
 
-  // Data screen
   await page.goto(`${BASE}#/data`);
   await sleep(300);
   check('data screen', (await text('main')).includes('1 exercise |'));
@@ -346,7 +332,6 @@ try {
   );
   await shot('data');
 
-  // Offline: wait for SW, kill server, reload
   await page.goto(BASE);
   const swReady = await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await sleep(500);
@@ -360,7 +345,6 @@ try {
     (await text('h1')) === 'Exercises' && (await page.$$('.list li')).length === 1,
   );
 
-  // Corrupt storage is preserved, not overwritten
   const kept = await page.evaluate(() => {
     localStorage.setItem('fitness.v1', '{broken');
     const d = load();

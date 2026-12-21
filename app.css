@@ -174,7 +174,6 @@ button {
   padding: 8px 16px;
 }
 
-/* Exercise list */
 .search input {
   width: 100%;
   padding: 12px 14px;
@@ -254,7 +253,6 @@ button {
   color: var(--muted);
 }
 
-/* Chart */
 .seg {
   display: flex;
   background: var(--bg);
@@ -330,7 +328,6 @@ svg.chart circle {
   margin: 0;
 }
 
-/* Logger */
 .row {
   display: flex;
   align-items: center;
