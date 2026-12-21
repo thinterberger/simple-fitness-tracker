@@ -202,6 +202,9 @@ try {
   await page.goto(BASE + '#/data');
   await sleep(300);
   check('data screen', (await text('main')).includes('1 exercise |'));
+  const about = await page.$$eval('main a[target=_blank]', as => as.map(a => a.href + ' ' + a.rel));
+  check('about card links', (await text('main')).includes('Made by Thomas Hinterberger')
+    && about.join() === 'https://github.com/thinterberger noopener,https://github.com/thinterberger/simple-fitness-tracker noopener', about.join());
   await shot('data');
 
   // Offline: wait for SW, kill server, reload

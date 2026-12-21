@@ -330,6 +330,12 @@ function renderData() {
         <button class="btn" data-a="csv">Export CSV (spreadsheet)</button>
         <p class="muted small">One row per set: date, exercise, set, reps, weight_kg.</p>
       </section>
+      <section class="card">
+        <h2>About</h2>
+        <p>Made by <b>Thomas Hinterberger</b></p>
+        <a class="btn" href="https://github.com/thinterberger" target="_blank" rel="noopener">GitHub: @thinterberger ↗</a>
+        <a class="btn" href="https://github.com/thinterberger/simple-fitness-tracker" target="_blank" rel="noopener">Source code ↗</a>
+      </section>
     </main>`;
   navigator.storage?.persisted?.().then(p => {
     const el = document.getElementById('persist');
