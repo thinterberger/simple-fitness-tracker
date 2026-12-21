@@ -1,5 +1,5 @@
 // @ts-check
-const CACHE = 'fitness-v1';
+const CACHE = 'fitness-v2';
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 const ASSETS = [
   './',
@@ -7,9 +7,9 @@ const ASSETS = [
   './app.css',
   './app.js',
   './manifest.webmanifest',
-  './icon.svg',
-  './icon-192.png',
-  './icon-512.png',
+  './assets/icon.svg',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
 ];
 
 sw.addEventListener('install', e => {

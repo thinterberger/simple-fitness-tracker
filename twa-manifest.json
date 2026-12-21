@@ -13,8 +13,8 @@
   "backgroundColor": "#F4F4F5",
   "enableNotifications": false,
   "startUrl": "/simple-fitness-tracker/",
-  "iconUrl": "https://thinterberger.github.io/simple-fitness-tracker/icon-512.png",
-  "maskableIconUrl": "https://thinterberger.github.io/simple-fitness-tracker/icon-512.png",
+  "iconUrl": "https://thinterberger.github.io/simple-fitness-tracker/assets/icon-512.png",
+  "maskableIconUrl": "https://thinterberger.github.io/simple-fitness-tracker/assets/icon-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./android.keystore",

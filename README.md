@@ -60,7 +60,7 @@ Every `git push` runs `bun run check` first and is cancelled if anything fails. 
 | ----------------------------------------- | ----------------------------------------------------------------------- |
 | `index.html`, `app.css`, `app.js`         | The whole app                                                           |
 | `sw.js`                                   | Offline cache. Bump `CACHE` if you add or rename files                  |
-| `manifest.webmanifest`, `icon*`           | Install metadata and icons                                              |
+| `manifest.webmanifest`, `assets/`         | Install metadata and icons                                              |
 | `twa-manifest.json`                       | Android wrapper config (Bubblewrap)                                     |
 | `test/e2e.mjs`                            | End-to-end test                                                         |
 | `jsconfig*.json`, `test/jsconfig.json`    | Type-check settings for the page, the service worker and the test       |
