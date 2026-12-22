@@ -1,6 +1,6 @@
 # Simple Fitness Tracker
 
-A simple offline fitness tracker. It lists your exercises, logs your sets (reps × weight) and shows a small progress chart for each exercise. Your data stays on your device.
+A simple offline fitness tracker. It lists your exercises, logs your sets (reps × weight) and cardio sessions (distance + time), and shows a small progress chart for each exercise. Your data stays on your device.
 
 **Use it:** <https://thinterberger.github.io/simple-fitness-tracker/>, or install the Android app with [Obtainium](#install-on-android-with-obtainium).
 
@@ -19,12 +19,13 @@ Every change should keep the project small and easy to understand:
 
 ## Features
 
-- One list of exercises. Type in the search box to filter it, press Enter to add a new one. Tap **Edit** to delete. You can rename an exercise from its screen.
+- One list of exercises. Type in the search box to filter it, then add a new one as weights or cardio (Enter adds weights). Tap **Edit** to delete. You can rename an exercise from its screen.
 - Log sets as reps × weight (kg). The fields are pre-filled from your last set. A weight of 0 means bodyweight, and the chart then shows reps.
-- A progress chart for each exercise: top set, volume or estimated 1RM.
+- Log cardio as distance (km) + time. The pace is worked out as you type.
+- A progress chart for each exercise: top set, volume or estimated 1RM for weights; weekly km, pace or distance for cardio.
 - Works offline (service worker). Data is stored on the device in `localStorage`.
 - **Back up now** sends a JSON file to the share sheet, where you can pick Google Drive, iCloud, Dropbox or Files. **Restore** reads that file back in.
-- **Export CSV** writes one row per set: `date,exercise,set,reps,weight_kg`.
+- **Export CSV** writes one row per set or cardio session: `date,exercise,set,reps,weight_kg,distance_km,time_s`.
 
 ## Install on Android with Obtainium
 

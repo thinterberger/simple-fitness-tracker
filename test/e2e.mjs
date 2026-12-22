@@ -108,7 +108,7 @@ try {
   );
 
   const before = d.sets.length;
-  await page.click('[data-a=delSet]');
+  await page.click('[data-a=delEntry]');
   await sleep(100);
   check('delete set', (await stored()).sets.length === before - 1);
 
@@ -153,7 +153,7 @@ try {
   const csv = await page.evaluate(() => toCsv());
   check(
     'csv',
-    csv.startsWith('\ufeffdate,exercise,set,reps,weight_kg\r\n') &&
+    csv.startsWith('\ufeffdate,exercise,set,reps,weight_kg,distance_km,time_s\r\n') &&
       csv.includes(',Flat Bench,1,5,') &&
       csv.includes(',Pull-up,1,10,0'),
     JSON.stringify(csv),
@@ -161,7 +161,7 @@ try {
   check(
     'csv escapes formulas',
     await page.evaluate(() => {
-      db.exercises.push({ id: 'evil', name: '=HYPERLINK("x")' });
+      db.exercises.push({ id: 'evil', name: '=HYPERLINK("x")', type: 'weights' });
       db.sets.push({ id: 'e1', exId: 'evil', date: '2026-01-01', reps: 1, weight: 1, ts: 1 });
       const out = toCsv().includes(`"'=HYPERLINK(""x"")"`);
       db = load();
@@ -301,6 +301,86 @@ try {
     return t;
   });
   check('backup file includes its own backup time', !!JSON.parse(backupText).lastBackup);
+
+  check(
+    'exercises without a type load as weights',
+    await page.evaluate(
+      () => clean({ exercises: [{ id: 'a', name: 'Old' }], sets: [] })?.data.exercises[0].type === 'weights',
+    ),
+  );
+  await page.evaluate(() => {
+    location.hash = '#/';
+  });
+  await sleep(200);
+  await page.type('#q', 'Running');
+  await page.click('[data-a=add][data-type=cardio]');
+  await sleep(300);
+  check(
+    'cardio exercise opens empty',
+    (await text('h1')) === 'Running' && (await text('main')).includes('Log a few sessions'),
+  );
+  await page.click('button[type=submit]');
+  check('session without time rejected', (await stored()).sessions.length === 0);
+  await page.type('#f-min', '27');
+  await page.type('#f-sec', '30');
+  check('pace shown while typing', (await text('#pace')) === '5:30 /km | 10.9 km/h', await text('#pace'));
+  await page.click('[data-a=step][data-f=km][data-d="0.5"]');
+  check('pace follows the stepper', (await text('#pace')) === '5:00 /km | 12 km/h', await text('#pace'));
+  await page.click('button[type=submit]');
+  await sleep(200);
+  d = await stored();
+  check('session saved', d.sessions.length === 1 && d.sessions[0].km === 5.5 && d.sessions[0].secs === 1650);
+  check(
+    'weekly km shown first',
+    (await text('.stat b')) === '5.5 km' && (await page.$$('svg.chart .bar')).length === 8,
+  );
+
+  const slower = await page.evaluate(() => isoDay(Date.now() - 14 * 864e5));
+  await page.evaluate(date => {
+    db.sessions.push({ id: 'slow', exId: ui.cur, date, km: 5, secs: 1800, ts: 1 });
+    save();
+    rerender();
+  }, slower);
+  await page.click('[data-a=metric][data-m=pace]');
+  check(
+    'pace chart: lower is better',
+    (await text('.stat')).includes('▲ 1:00 faster') && (await text('main')).includes('best 5:00 /km'),
+    (await text('.stat')).trim().replace(/\s+/g, ' '),
+  );
+  await shot('cardio');
+  await page.click('[data-a=metric][data-m=distance]');
+  check('distance chart', (await text('.stat')).includes('▲ +0.5 km'));
+  const cardioCsv = await page.evaluate(() => toCsv());
+  check('csv has cardio columns', cardioCsv.includes(',Running,1,,,5.5,1650'), JSON.stringify(cardioCsv));
+
+  const withCardio = await stored();
+  await restoreJson({
+    ...withCardio,
+    sessions: [...withCardio.sessions, { ...withCardio.sessions[0], id: 'bad', km: 0 }],
+  });
+  await sleep(200);
+  d = await stored();
+  check(
+    'cardio survives backup and restore, bad session dropped',
+    d.sessions.length === 2 && d.exercises.some(e => e.name === 'Running' && e.type === 'cardio'),
+    lastDialog,
+  );
+  await page.click('.history li:last-child');
+  await page.click('[data-a=delEntry]');
+  await sleep(100);
+  check('delete session', (await stored()).sessions.map(s => s.km).join() === '5.5');
+  await page.click('a.back');
+  await sleep(200);
+  check('list shows weekly km', (await text('.list')).includes('5.5 km this week | last 5.5 km'));
+  await page.click('[data-a=edit]');
+  const runningId = d.exercises.find(e => e.name === 'Running')?.id;
+  await page.click(`[data-a=delEx][data-id="${runningId}"]`);
+  await sleep(200);
+  check(
+    'delete cardio exercise + its sessions',
+    (await stored()).sessions.length === 0 && lastDialog.includes('1 logged session'),
+  );
+  await page.click('[data-a=edit]');
 
   await restoreJson(JSON.parse(snapshot));
   await sleep(200);
